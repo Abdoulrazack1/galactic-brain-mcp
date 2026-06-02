@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Graph, GraphNode, NodeCategory } from './types';
 
 function glowTexture(): THREE.Texture {
@@ -25,10 +29,12 @@ export interface SceneCallbacks {
 
 export class GalaxyScene {
   private renderer: THREE.WebGLRenderer;
+  private composer!: EffectComposer;
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private sprites: THREE.Sprite[] = [];
   private edgesMesh!: THREE.LineSegments;
+  private starfield!: THREE.Points;
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2(-2, -2);
   private glow = glowTexture();
@@ -47,14 +53,26 @@ export class GalaxyScene {
   constructor(private container: HTMLElement, private graph: Graph, private cb: SceneCallbacks) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 4000);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.scene.fog = new THREE.FogExp2(0x04060f, 0.0011);
+    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 5000);
 
     this.buildStarfield();
+    this.buildNebula();
     this.buildNodes();
     this.buildEdges();
 
     container.appendChild(this.renderer.domElement);
     Object.assign(this.renderer.domElement.style, { display: 'block', width: '100%', height: '100%' });
+
+    // Cinematic bloom pipeline.
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.9, 0.55, 0.12);
+    this.composer.addPass(bloom);
+    this.composer.addPass(new OutputPass());
+
     this.bindEvents();
     this.resize();
     this.loop();
@@ -70,8 +88,27 @@ export class GalaxyScene {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const m = new THREE.PointsMaterial({ color: 0x8891b5, size: 1.6, sizeAttenuation: true, transparent: true, opacity: 0.5, depthWrite: false });
-    this.scene.add(new THREE.Points(g, m));
+    const m = new THREE.PointsMaterial({ color: 0x9aa3c8, size: 2.0, map: this.glow, sizeAttenuation: true, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.starfield = new THREE.Points(g, m);
+    this.scene.add(this.starfield);
+  }
+
+  /** Soft coloured haze far behind the galaxy → depth + atmosphere. */
+  private buildNebula() {
+    const clouds: Array<[number, number, number, number, number]> = [
+      // x, y, z, scale, color
+      [-260, 120, -420, 900, 0x3a2a7a],
+      [340, -90, -520, 1050, 0x153a5e],
+      [60, 220, -640, 1200, 0x5e1f48],
+      [-180, -200, -360, 760, 0x232a55],
+    ];
+    for (const [x, y, z, s, col] of clouds) {
+      const mat = new THREE.SpriteMaterial({ map: this.glow, color: col, transparent: true, opacity: 0.10, blending: THREE.AdditiveBlending, depthWrite: false });
+      const sp = new THREE.Sprite(mat);
+      sp.position.set(x, y, z);
+      sp.scale.set(s, s, 1);
+      this.scene.add(sp);
+    }
   }
 
   private buildNodes() {
@@ -175,6 +212,12 @@ export class GalaxyScene {
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     this.updateCamera();
+    // living background : slow parallax drift + gentle twinkle
+    const t = performance.now();
+    if (this.starfield) {
+      this.starfield.rotation.y = t * 0.000012;
+      (this.starfield.material as THREE.PointsMaterial).opacity = 0.45 + Math.sin(t * 0.0009) * 0.12;
+    }
     // hover highlight
     if (!this.dragging) {
       const n = this.pick();
@@ -185,14 +228,15 @@ export class GalaxyScene {
         this.cb.onHover(n);
         document.body.style.cursor = n ? 'pointer' : '';
       }
-      if (idx >= 0) { const s = this.sprites[idx]; const b = s.userData.baseScale as number; const p = b * (1.25 + Math.sin(performance.now() * 0.006) * 0.08); s.scale.set(p, p, 1); }
+      if (idx >= 0) { const s = this.sprites[idx]; const b = s.userData.baseScale as number; const p = b * (1.25 + Math.sin(t * 0.006) * 0.08); s.scale.set(p, p, 1); }
     }
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
   };
 
   resize() {
     const w = this.container.clientWidth || 800, h = this.container.clientHeight || 600;
     this.renderer.setSize(w, h, false);
+    this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -201,6 +245,7 @@ export class GalaxyScene {
 
   dispose() {
     cancelAnimationFrame(this.raf);
+    this.composer?.dispose();
     this.renderer.dispose();
     this.glow.dispose();
     this.renderer.domElement.remove();
