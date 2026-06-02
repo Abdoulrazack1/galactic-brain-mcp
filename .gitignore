@@ -11,3 +11,4 @@ Thumbs.db
 
 # Cache
 .cache/
+dist-next/
