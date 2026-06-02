@@ -1,0 +1,10 @@
+{
+  "id": "galactic-brain",
+  "name": "Galactic Brain",
+  "version": "2.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Visualise tes repos GitHub comme une galaxie 3D clusterisée. Chaque repo est une étoile-hub entourée de sa stack et de ses topics. Rendu repensé : clusters lisibles, liens locaux, zéro hairball.",
+  "author": "Abdoul",
+  "authorUrl": "https://github.com/Abdoulrazack1",
+  "isDesktopOnly": false
+}

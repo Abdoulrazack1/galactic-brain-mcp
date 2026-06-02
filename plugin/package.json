@@ -1,0 +1,21 @@
+{
+  "name": "galactic-brain-plugin",
+  "version": "2.0.0",
+  "description": "Obsidian plugin — galaxie 3D du Galactic Brain (rendu clusterisé, non-hairball).",
+  "type": "module",
+  "scripts": {
+    "build": "node esbuild.config.mjs production",
+    "dev": "node esbuild.config.mjs",
+    "deploy": "node deploy.mjs"
+  },
+  "dependencies": {
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.169.0",
+    "builtin-modules": "^4.0.0",
+    "esbuild": "^0.24.0",
+    "obsidian": "^1.7.2",
+    "typescript": "^5.6.0"
+  }
+}
