@@ -1,7 +1,7 @@
 import { ItemView, WorkspaceLeaf, TFile, Notice } from 'obsidian';
 import type { GalacticBrainPlugin } from './main';
 import type { ExportData, GraphNode, NodeCategory } from './types';
-import { buildGraph, COLORS } from './graph';
+import { buildGraph, COLORS, VaultExtras } from './graph';
 import { GalaxyScene } from './scene';
 
 export const VIEW_TYPE = 'galactic-brain-view';
@@ -11,7 +11,10 @@ const CHIPS: Array<{ key: NodeCategory | 'all'; label: string; color: number }> 
   { key: 'repo', label: 'Repos', color: COLORS.repo },
   { key: 'stack', label: 'Stack', color: COLORS.stack },
   { key: 'topic', label: 'Topics', color: COLORS.topic },
+  { key: 'claude', label: 'Claude', color: COLORS.claude },
 ];
+
+const norm = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, '');
 
 export class GalacticView extends ItemView {
   private scene: GalaxyScene | null = null;
@@ -38,7 +41,8 @@ export class GalacticView extends ItemView {
       return;
     }
 
-    const graph = buildGraph(data);
+    const extras = this.scanClaudeSatellites(data);
+    const graph = buildGraph(data, extras);
     this.scene = new GalaxyScene(this.host, graph, {
       onPick: (n) => this.onPick(n),
       onHover: (n) => this.showInfo(n, true),
@@ -66,6 +70,26 @@ export class GalacticView extends ItemView {
       console.error('[Galactic Brain] export load failed', e);
       return null;
     }
+  }
+
+  /** Scan GalacticBrain/_claude/<repo>/*.md and attach to matching repos. */
+  private scanClaudeSatellites(data: ExportData): VaultExtras {
+    const byRepo = new Map<string, Array<{ label: string; path: string }>>();
+    // Map normalised folder name → canonical repo name from the export.
+    const repoByNorm = new Map<string, string>();
+    for (const r of data.repos) repoByNorm.set(norm(r.name), r.name);
+
+    for (const f of this.app.vault.getMarkdownFiles()) {
+      const p = f.path.replace(/\\/g, '/');
+      const m = p.match(/_claude\/([^/]+)\//);
+      if (!m) continue;
+      const repoName = repoByNorm.get(norm(m[1]));
+      if (!repoName) continue; // orphan folder (e.g. "ordi") → skip
+      const label = f.basename.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-/g, ' ').slice(0, 42);
+      if (!byRepo.has(repoName)) byRepo.set(repoName, []);
+      byRepo.get(repoName)!.push({ label: label || f.basename, path: f.path });
+    }
+    return { claudeByRepo: byRepo };
   }
 
   // ── Chrome (overlay UI) ────────────────────────────────────
@@ -104,6 +128,7 @@ export class GalacticView extends ItemView {
       [COLORS.repo, 'Repos', 'tes projets'],
       [COLORS.stack, 'Stack', 'technos par repo'],
       [COLORS.topic, 'Topics', 'thèmes partagés'],
+      [COLORS.claude, 'Claude', 'notes créées par l\'IA'],
     ];
     for (const [col, name, desc] of rows) {
       const r = legend.createDiv({ cls: 'gb-legend-row' });

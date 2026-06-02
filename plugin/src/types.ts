@@ -41,7 +41,7 @@ export interface ExportData {
 }
 
 // ── Graph model (what the scene renders) ─────────────────────
-export type NodeCategory = 'user' | 'repo' | 'stack' | 'topic';
+export type NodeCategory = 'user' | 'repo' | 'stack' | 'topic' | 'claude';
 
 export interface GraphNode {
   id: string;
