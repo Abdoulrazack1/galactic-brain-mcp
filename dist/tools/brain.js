@@ -1,20 +1,19 @@
 import { z } from 'zod';
 import { defineTool, gbCall } from '../registry.js';
 import { loadData, readJson } from '../core/vault.js';
-import { GOALS_PATH, HANDOFF_PATH, DECISIONS_PATH } from '../core/config.js';
+import { GOALS_PATH, HANDOFF_PATH } from '../core/config.js';
 import { tokenize, escapeMd, capTokens, compact } from '../core/markdown.js';
 import { todayDate } from '../core/cache.js';
 import { readEvents, hourLabel, logEvent } from '../core/events.js';
 import { cachedImprovements, PRIORITY_WEIGHT, CATEGORY_WEIGHT, EFFORT_HOURS } from '../core/improvements.js';
 import { cachedSatellites } from '../core/satellites.js';
+import { readDecisions } from '../core/decisions.js';
 import { reason, deepReason } from '../core/reasoning.js';
 import * as R from '../render/index.js';
 /** Pull the first N non-empty lines of a rendered tool output. */
 const extractLines = (text, max = 8) => !text ? [] : text.split('\n').filter(l => l.trim()).slice(0, max);
-// NOTE (parité monolithe — bugs latents préservés, à corriger en Phase 3) :
-//  • readJson(DECISIONS_PATH) sur un .jsonl échoue → sections "décisions" vides.
-//  • brain_now : le vocabulaire d'effort (xs/s/m/l/xl) ≠ celui des improvements
-//    (<1h/1-4h/…) → fallback 90min systématique.
+/** Effort vocab → minutes (improvements use <1h/1-4h/1d/2-3d/1w). */
+const effMin = (e) => (EFFORT_HOURS[e] ?? 1.5) * 60;
 export const registerBrainTools = (server) => {
     // ── brain_brief : situation report ──────────────────────────
     defineTool(server, 'brain_brief', {
@@ -59,9 +58,10 @@ export const registerBrainTools = (server) => {
             ...i,
             score: ((PRIORITY_WEIGHT[i.priority] ?? 1) * (CATEGORY_WEIGHT[i.category] ?? 1) / (EFFORT_HOURS[i.effort] ?? 8)) * (1 + (intentScore[i.repo] ?? 0)),
         })).sort((a, b) => b.score - a.score).slice(0, 3);
+        const nextStr = handoff && typeof handoff.next === 'string' && !/à définir/.test(handoff.next) ? handoff.next : null;
         const lines = [`# ${emoji} ${greet} — Galactic Brain · ${todayDate()}`, ''];
         lines.push(handoff
-            ? `Tu reprends après **${handoff.context || 'ta dernière session'}**. La piste laissée : *${handoff.next || 'rien noté'}*.`
+            ? `Tu reprends après **${handoff.context || 'ta dernière session'}**. La piste laissée : *${nextStr || 'rien noté — pose-la avec `session_handoff save`'}*.`
             : `Pas de handoff précédent — j'assume un démarrage à froid.`, '');
         lines.push(`## 🌍 État`);
         const stateBits = [];
@@ -130,7 +130,6 @@ export const registerBrainTools = (server) => {
         ]);
         const now = Date.now();
         const open = imp.filter(i => !i.done);
-        const effortMin = { xs: 15, s: 30, m: 90, l: 240, xl: 480 };
         const repoMomentum = {};
         for (const r of data.repos) {
             const age = (now - new Date(r.last_pushed).getTime()) / 86400000;
@@ -143,14 +142,14 @@ export const registerBrainTools = (server) => {
             const d = (new Date(g.deadline).getTime() - now) / 86400000;
             deadlinePressure[g.repo] = Math.max(deadlinePressure[g.repo] || 0, d <= 0 ? 3 : d <= 2 ? 2.5 : d <= 7 ? 1.5 : 1);
         }
-        const fits = open.filter(i => (effortMin[i.effort] || 90) <= minutes * 1.3);
+        const fits = open.filter(i => effMin(i.effort) <= minutes * 1.3);
         const energyMap = (energy === 'high'
             ? { critical: 1.3, high: 1.1, medium: 1, low: 0.8 }
             : { critical: 1.2, high: 1, medium: 0.9, low: 1.1 });
         const scored = fits.map(i => {
             const m = repoMomentum[i.repo] ?? 0.5;
             const dp = deadlinePressure[i.repo] ?? 1;
-            const eff = effortMin[i.effort] || 90;
+            const eff = effMin(i.effort);
             const score = ((PRIORITY_WEIGHT[i.priority] ?? 1) * (CATEGORY_WEIGHT[i.category] ?? 1) * m * dp * (energyMap[i.priority] ?? 1) * (eff <= minutes ? 1.2 : 0.8)) / Math.sqrt(eff);
             return { ...i, score, effortEst: eff, momentum: m, deadlinePressure: dp };
         }).sort((a, b) => b.score - a.score).slice(0, 3);
@@ -195,7 +194,7 @@ export const registerBrainTools = (server) => {
         const repo = data.repos.find(r => r.name.toLowerCase() === topic.toLowerCase());
         const [searchR, sats, imp, decisions] = await Promise.all([
             gbCall('search_brain', { query: topic, limit: 6 }),
-            cachedSatellites(), cachedImprovements(), readJson(DECISIONS_PATH, []),
+            cachedSatellites(), cachedImprovements(), readDecisions(),
         ]);
         const tk = new Set(tokenize(topic).map(t => t.toLowerCase()));
         const matchSat = sats.filter(s => {
@@ -204,9 +203,9 @@ export const registerBrainTools = (server) => {
         }).slice(0, 5);
         const relevantImp = imp.filter(i => !i.done && (repo ? i.repo === repo.name : [...tk].some(t => (i.title || '').toLowerCase().includes(t))))
             .sort((a, b) => (PRIORITY_WEIGHT[b.priority] ?? 1) - (PRIORITY_WEIGHT[a.priority] ?? 1)).slice(0, 6);
-        const relevantDec = (Array.isArray(decisions) ? decisions : [])
-            .filter((d) => [...tk].some(tok => (d.text || d.content || '').toLowerCase().includes(tok)))
-            .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 3);
+        const relevantDec = decisions
+            .filter(d => repo ? (d.repo?.toLowerCase() === repo.name.toLowerCase()) : [...tk].some(tok => `${d.title} ${d.text}`.toLowerCase().includes(tok)))
+            .slice(0, 3);
         const parts = [`# 📦 Pack · ${escapeMd(topic)}`, ''];
         if (repo) {
             const age = Math.round((Date.now() - new Date(repo.last_pushed).getTime()) / 86400000);
@@ -224,7 +223,7 @@ export const registerBrainTools = (server) => {
         if (relevantDec.length) {
             parts.push(`## 📜 Décisions passées`);
             for (const d of relevantDec)
-                parts.push(`- _${d.timestamp ? new Date(d.timestamp).toLocaleDateString('fr-FR') : '?'}_ — ${escapeMd(d.text || d.content || '').slice(0, 130)}`);
+                parts.push(`- _${d.when ? new Date(d.when).toLocaleDateString('fr-FR') : '?'}_ — ${escapeMd(d.text || d.title).slice(0, 130)}`);
             parts.push('');
         }
         if (matchSat.length) {
@@ -373,7 +372,7 @@ export const registerBrainTools = (server) => {
         const [contraR, reasonText, decisions] = await Promise.all([
             gbCall('contradiction_check', { concept: decision }),
             reason(`Quels sont les risques et les bénéfices de : ${decision}`),
-            readJson(DECISIONS_PATH, []),
+            readDecisions(),
         ]);
         const ctxText = `${contraR.text || ''} ${reasonText}`.toLowerCase();
         let risk = 0;
@@ -384,8 +383,8 @@ export const registerBrainTools = (server) => {
             if (ctxText.includes(w))
                 risk -= 1;
         const decTokens = new Set(tokenize(decision));
-        const past = (Array.isArray(decisions) ? decisions : []).map((d) => ({ ...d, overlap: tokenize(d.text || d.content || '').filter((t) => decTokens.has(t)).length }))
-            .filter((d) => d.overlap >= 2).sort((a, b) => b.overlap - a.overlap).slice(0, 3);
+        const past = decisions.map(d => ({ ...d, overlap: tokenize(`${d.title} ${d.text}`).filter(t => decTokens.has(t)).length }))
+            .filter(d => d.overlap >= 2).sort((a, b) => b.overlap - a.overlap).slice(0, 3);
         let verdict, verdictEmoji;
         if (risk >= 3) {
             verdict = 'NO-GO';
@@ -411,7 +410,7 @@ export const registerBrainTools = (server) => {
         if (past.length) {
             parts.push(`## 📜 Décisions similaires passées`);
             for (const d of past)
-                parts.push(`- _${d.timestamp ? new Date(d.timestamp).toLocaleDateString('fr-FR') : '?'}_ — ${escapeMd(d.text || d.content || '').slice(0, 120)}`);
+                parts.push(`- _${d.when ? new Date(d.when).toLocaleDateString('fr-FR') : '?'}_ — ${escapeMd(d.text || d.title).slice(0, 120)}`);
             parts.push('');
         }
         parts.push(`## 👁️ Watchpoints`);
@@ -456,18 +455,18 @@ export const registerBrainTools = (server) => {
         const angle = args.angle ?? 'état';
         const [searchR, decisions, , imp] = await Promise.all([
             gbCall('search_brain', { query: topic, limit: 8 }),
-            readJson(DECISIONS_PATH, []), cachedSatellites(), cachedImprovements(),
+            readDecisions(), cachedSatellites(), cachedImprovements(),
         ]);
         const tk = new Set(tokenize(topic).map(t => t.toLowerCase()));
-        const relevantDec = (Array.isArray(decisions) ? decisions : [])
-            .filter((d) => [...tk].some(t => (d.text || d.content || '').toLowerCase().includes(t)))
-            .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 8);
+        const relevantDec = decisions
+            .filter(d => [...tk].some(t => `${d.title} ${d.text}`.toLowerCase().includes(t)))
+            .slice(0, 8);
         const relevantImp = imp.filter(i => [...tk].some(t => (i.title || '').toLowerCase().includes(t))).slice(0, 8);
         let evidenceText = '';
         if (searchR.text && !searchR.error)
             evidenceText += `\n[NOTES]\n${searchR.text.slice(0, 1200)}`;
         if (relevantDec.length)
-            evidenceText += `\n[DÉCISIONS]\n` + relevantDec.map((d) => `- ${new Date(d.timestamp || 0).toLocaleDateString('fr-FR')}: ${(d.text || d.content || '').slice(0, 200)}`).join('\n');
+            evidenceText += `\n[DÉCISIONS]\n` + relevantDec.map(d => `- ${d.when ? new Date(d.when).toLocaleDateString('fr-FR') : '?'}: ${(d.text || d.title).slice(0, 200)}`).join('\n');
         if (relevantImp.length)
             evidenceText += `\n[IMPROVEMENTS]\n` + relevantImp.map(i => `- [${i.done ? '✓' : '○'}][${i.priority}] ${(i.title || '').slice(0, 100)}`).join('\n');
         const angleHint = {

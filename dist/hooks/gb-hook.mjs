@@ -97,16 +97,23 @@ function logEvent(obj) {
         files_count: filesTouched.length,
       });
 
-      // Met à jour le handoff pour la prochaine session
+      // Met à jour le handoff pour la prochaine session.
+      // IMPORTANT : on PRÉSERVE un `next` significatif déjà posé (via
+      // session_handoff save) au lieu de l'écraser avec un placeholder.
       try {
         ensureDir(HANDOFF_PATH);
         const summary = filesTouched.length
           ? `Session ${new Date(t).toISOString().slice(0, 16).replace('T', ' ')} · ${filesTouched.length} fichiers touchés (${filesTouched.slice(0, 3).map(f => path.basename(f)).join(', ')}${filesTouched.length > 3 ? '…' : ''})`
           : `Session ${new Date(t).toISOString().slice(0, 16).replace('T', ' ')} · session courte (${toolCalls} actions)`;
+        let prevNext = null;
+        try {
+          const prev = JSON.parse(await fs.readFile(HANDOFF_PATH, 'utf8'));
+          if (prev && typeof prev.next === 'string' && !/à définir/.test(prev.next)) prevNext = prev.next;
+        } catch { /* no prior handoff */ }
         const handoff = {
           saved_at: new Date(t).toISOString(),
           context: summary,
-          next: '_(à définir par la prochaine session via brain_brief)_',
+          next: prevNext,
           session_id: sessionId,
           auto: true,
         };
