@@ -21,6 +21,9 @@ import { registerNoteTools } from './tools/notes.js';
 import { registerImprovementTools } from './tools/improvements.js';
 import { registerAnalysisTools } from './tools/analysis.js';
 import { registerBrainTools } from './tools/brain.js';
+import { registerPlanningTools } from './tools/planning.js';
+import { registerSyncTools } from './tools/sync.js';
+import { registerMetaTools } from './tools/meta.js';
 
 const server = new McpServer(
   { name: 'galactic-brain', version: VERSION },
@@ -34,10 +37,9 @@ registerNoteTools(server);
 registerImprovementTools(server);
 registerAnalysisTools(server);
 registerBrainTools(server);
-// registerPlanningTools(server);    // TODO Phase 0 — task #5
-// registerHygieneTools(server);     // TODO Phase 0 — task #5
-// registerSyncTools(server);        // TODO Phase 0 — task #5
-// registerMetaTools(server);        // TODO Phase 0 — task #5
+registerPlanningTools(server);
+registerSyncTools(server);
+registerMetaTools(server); // includes vault_hygiene (hygiene family merged)
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
