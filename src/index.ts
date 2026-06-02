@@ -19,6 +19,8 @@ import { registerReadTools } from './tools/read.js';
 import { registerRepoTools } from './tools/repo.js';
 import { registerNoteTools } from './tools/notes.js';
 import { registerImprovementTools } from './tools/improvements.js';
+import { registerAnalysisTools } from './tools/analysis.js';
+import { registerBrainTools } from './tools/brain.js';
 
 const server = new McpServer(
   { name: 'galactic-brain', version: VERSION },
@@ -30,8 +32,8 @@ registerReadTools(server);
 registerRepoTools(server);
 registerNoteTools(server);
 registerImprovementTools(server);
-// registerBrainTools(server);       // TODO Phase 0 — task #4
-// registerAnalysisTools(server);    // TODO Phase 0 — task #4
+registerAnalysisTools(server);
+registerBrainTools(server);
 // registerPlanningTools(server);    // TODO Phase 0 — task #5
 // registerHygieneTools(server);     // TODO Phase 0 — task #5
 // registerSyncTools(server);        // TODO Phase 0 — task #5
