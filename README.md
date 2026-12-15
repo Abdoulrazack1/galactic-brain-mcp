@@ -1,92 +1,36 @@
-# 🌌 Galactic Brain MCP
+# Galactic Brain MCP
 
-[![Galactic Brain MCP — persistent memory for Claude Desktop & Claude Code](screenshots/banner.png)](screenshots/banner.png)
+Un serveur [MCP](https://modelcontextprotocol.io/) qui donne à Claude (Desktop ou Code) une mémoire persistante, en s'appuyant sur un vault Obsidian. Claude oublie tout entre deux sessions ; ici, mes notes, mes décisions, mes objectifs et l'état de mes repos GitHub restent lisibles en markdown, et Claude peut les chercher, les croiser et les mettre à jour.
 
-> **Fatigué que Claude oublie le contexte entre deux sessions ?**
-> Galactic Brain transforme ton vault Obsidian en **mémoire augmentée** pour Claude Desktop et Claude Code : **49 outils** de recherche, raisonnement, anticipation et synthèse, sur une base TypeScript modulaire.
+![Galactic Brain MCP](screenshots/banner.png)
 
-[![Node](https://img.shields.io/badge/node-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![MCP](https://img.shields.io/badge/MCP-%40modelcontextprotocol%2Fsdk-7c5cff)](https://modelcontextprotocol.io/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Obsidian](https://img.shields.io/badge/Obsidian-7C3AED?logo=obsidian&logoColor=white)](https://obsidian.md/)
-[![Claude](https://img.shields.io/badge/Claude-Desktop%20%2F%20Code-D97757)](https://claude.ai/)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+Le serveur expose 49 outils : recherche, lecture de notes et de repos, backlog d'améliorations, analyse, planification, synchronisation, et une famille « brain » qui fait du raisonnement sur le vault. Il est écrit en TypeScript, n'a que deux dépendances (`@modelcontextprotocol/sdk` et `zod`) et n'appelle aucune API payante.
 
----
+## Exemples d'usage
 
-## 🚀 Ce que tu peux faire avec Galactic Brain MCP
-
-| Avant | Avec Galactic Brain |
+| Je veux... | J'appelle |
 |---|---|
-| « Claude, j'ai bossé sur X la semaine dernière, tu te souviens ? » | `brain_brief depth:full` → rapport de situation en 1 call : commits, décisions, deadlines, threads stalled |
-| « Est-ce que cette décision est cohérente avec ce que j'ai dit avant ? » | `brain_advise decision:"..."` → verdict GO/CAUTION/NO-GO + contradictions détectées |
-| « Aide-moi à planifier mon sprint à partir de mes notes » | `sprint_plan` ou `brain_chain` — raisonnement séquentiel multi-étapes sur ton vault |
-| « Quels sont les risques que je n'ai pas vus ? » | `brain_critic` — avocat du diable adversarial sur ton plan |
-| « Anticipe ma semaine » | `brain_foresee` — deadlines à risque, threads qui meurent, décisions overdue |
+| reprendre une session où je l'avais laissée | `brain_brief depth:full` : commits récents, décisions, échéances, sujets qui stagnent |
+| savoir si une décision est cohérente avec les précédentes | `brain_advise decision:"..."` : verdict GO / CAUTION / NO-GO et contradictions repérées |
+| une critique de mon plan | `brain_critic` : faiblesses, hypothèses cachées, alternatives écartées |
+| voir ce qui arrive | `brain_foresee` : échéances à risque, fils qui s'éteignent, décisions en retard |
+| savoir quoi faire dans une heure | `brain_now minutes:60` : pondère énergie, priorité, élan, échéance et effort |
+| raisonner sur une question complexe | `brain_chain question:"..."` : contexte, analyse, synthèse, en étapes |
 
-**Pas une démo.** Utilisé quotidiennement, sur une base de code refondue (v15) propre et testée.
+Les autres outils « brain » sont `brain_pack` (un paquet de contexte sur un sujet) et `brain_synthesize` (une synthèse sur plusieurs sources).
 
----
+## Installer
 
-## 🧠 Qu'est-ce que c'est
-
-Galactic Brain MCP est un serveur [Model Context Protocol](https://modelcontextprotocol.io/) qui transforme un vault Obsidian en **mémoire augmentée** pour Claude. Il indexe tes repos GitHub, tes notes, tes décisions et tes objectifs, et expose tout ça via **49 outils** — recherche BM25, raisonnement multi-hop, anticipation, stress-test de décisions, synthèse multi-source, navigation du code source local, et plus.
-
-> **v15 — refonte modulaire.** Les versions v5→v14.1 avaient accumulé 114 outils dans un monolithe de ~5900 lignes, avec beaucoup de redondance et une couche d'« apprentissage » jamais exploitée. La v15 ramène ça à **49 outils** ciblés, un **renderer partagé** (rendu visuel cohérent), une architecture **TypeScript modulaire**, et une couche de télémétrie honnête. Voir [`REFONTE-AUDIT.md`](REFONTE-AUDIT.md).
-
-## 🏗️ Architecture
-
-```
-src/
-├─ core/          Couche partagée (zéro logique d'outil)
-│  ├─ config · vault (path-safety, IO) · markdown (frontmatter, BM25 tokenizer)
-│  ├─ search (Okapi BM25) · improvements · satellites · decisions · events
-│  ├─ reasoning (reason / deepReason) · repos-fs (code local) · git
-├─ render/        LE renderer partagé — h1/h2/kpis/table/bar/sparkline/callout/badge
-├─ registry.ts    Registre explicite des outils + gbCall (appels inter-outils)
-├─ tools/         Une famille par fichier
-│  ├─ read · repo · notes · improvements · analysis
-│  └─ brain · planning · sync · meta
-└─ index.ts       Bootstrap : enregistre les familles
-```
-
-**Familles d'outils (49)** : lecture (9) · repo & filesystem (5) · notes (7) · backlog (4) · analyse (5) · **brain flagship (8)** · planning (3) · auto-sync (5) · méta & hygiène (3).
-
-### 🌟 Les 8 outils « flagship »
-
-| Outil | Rôle |
-|---|---|
-| `brain_brief` | Situation report proactif (commits, urgences, action prioritaire, momentum) en 1 call |
-| `brain_now` | Quoi faire dans X minutes — énergie × priorité × momentum × deadline / effort |
-| `brain_pack` | Bundle de contexte dense sur un sujet : notes, décisions, improvements, warnings |
-| `brain_foresee` | Anticipation N jours : deadlines à risque, threads qui meurent, décisions overdue |
-| `brain_chain` | Raisonnement séquentiel : grounding → contexte → analyse → synthèse |
-| `brain_advise` | Stress-test d'une décision → verdict GO / CAUTION / NO-GO + watchpoints |
-| `brain_critic` | Avocat du diable : faiblesses, suppositions cachées, alternatives ignorées |
-| `brain_synthesize` | Synthèse narrative multi-source sur un topic (état / évolution / décisions / risques) |
-
-## 📦 Quick Start
-
-### Prérequis
-
-- Node.js ≥ 20
-- [Obsidian](https://obsidian.md/) avec un vault
-- [Claude Desktop](https://claude.ai/download) ou Claude Code
-- Le plugin Obsidian Galactic Brain (génère `_mcp_export.json` dans le vault)
-
-### Installation & build
+Il faut Node 20, un vault Obsidian, Claude Desktop ou Claude Code, et le plugin Obsidian du dossier `plugin/`, qui écrit `_mcp_export.json` dans le vault.
 
 ```bash
 git clone https://github.com/Abdoulrazack1/galactic-brain-mcp.git
 cd galactic-brain-mcp
 npm install
-npm run build   # tsc : src/ → dist/
+npm run build
 ```
 
-### Configurer Claude Desktop
-
-Édite `%APPDATA%\Claude\claude_desktop_config.json` (Windows) ou
-`~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) :
+Puis déclarer le serveur dans `claude_desktop_config.json` (`%APPDATA%\Claude\` sous Windows, `~/Library/Application Support/Claude/` sous macOS) :
 
 ```json
 {
@@ -102,15 +46,13 @@ npm run build   # tsc : src/ → dist/
 }
 ```
 
-Redémarre Claude Desktop. Les **49 outils** apparaissent dans le menu MCP.
+Redémarrer Claude Desktop. Pour que l'outil `repo` (arborescence, fichier, grep, métadonnées) puisse parcourir mes projets locaux, `GALACTIC_REPOS_BASE` doit pointer vers le dossier qui les contient.
 
-> Pour naviguer le code source de tes repos locaux (`repo mode:tree|file|grep|meta`), définis `GALACTIC_REPOS_BASE` vers le dossier qui contient tes projets.
+## Alimenter le vault automatiquement
 
-## 🔁 Activer l'auto-sync
+Sans ça, le vault ne change que quand je le remplis. Deux éléments le font évoluer pendant mes sessions.
 
-Le système de hooks + auto-push transforme Galactic Brain d'un brain **passif** en un brain **alimenté en continu** par tes sessions Claude.
-
-### 1) Hooks Claude Code — `~/.claude/settings.json`
+**Hooks Claude Code**, dans `~/.claude/settings.json` : après chaque édition, `gb-hook.mjs edit` ajoute une ligne à `_brain/events.jsonl` ; à la fin d'une session, `gb-hook.mjs stop` met à jour `_handoff.json` sans écraser un `next` posé avec `session_handoff save`.
 
 ```json
 {
@@ -127,76 +69,36 @@ Le système de hooks + auto-push transforme Galactic Brain d'un brain **passif**
 }
 ```
 
-Le hook `Edit/Write` logge dans `_brain/events.jsonl` ; le hook `Stop` met à jour `_handoff.json` (en **préservant** un `next` posé via `session_handoff save`).
-
-### 2) Task Scheduler (Windows)
+**Tâche planifiée Windows**, pour pousser le vault vers un repo GitHub privé toutes les 30 minutes :
 
 ```powershell
 & "C:\chemin\vers\dist\scripts\register-task.ps1"
 ```
 
-→ Push automatique du vault toutes les 30 min vers ton repo GitHub privé.
+En fin de journée, `gb_sync` fait l'ingestion, le commit et le push d'un coup.
 
-## 🚀 Utilisation
-
-- **Reprise de session** : `brain_brief depth:full`
-- **Avant une décision** : `brain_advise decision:"..."`
-- **Question complexe** : `brain_chain question:"..."`
-- **Quoi faire maintenant** : `brain_now minutes:60`
-- **Fin de journée** : `gb_sync` (ingest + commit + push)
-
-## 🗂️ Structure du repo
+## Comment c'est construit
 
 ```
-galactic-brain-mcp/
-├── src/                      # Source TypeScript (canonique)
-│   ├── core/ render/ tools/  # cf. Architecture
-│   └── index.ts              # Bootstrap
-├── dist/                     # Build (tsc) — pointé par la config MCP
-│   ├── index.js
-│   ├── hooks/gb-hook.mjs     # Hook handler Claude Code (edit + stop)
-│   └── scripts/              # auto-push.ps1 + register-task.ps1
-├── REFONTE-AUDIT.md          # Audit 114→49 (décisions de refonte)
-├── package.json · tsconfig.json
-└── README.md
+src/
+  core/        config, accès au vault, markdown (frontmatter, tokenizer), recherche BM25,
+               décisions, événements, raisonnement, lecture de repos locaux, git
+  render/      le rendu partagé des réponses (titres, tableaux, barres, badges)
+  registry.ts  registre des outils ; permet à un outil d'en appeler un autre (gbCall)
+  tools/       une famille d'outils par fichier
+  index.ts     démarrage
+dist/          résultat de `tsc`, c'est ce que Claude lance
+plugin/        plugin Obsidian
 ```
 
-## 🛠️ Stack
+La recherche est un BM25 écrit à la main (k1 = 1,5, b = 0,75, bonus pour les phrases exactes et les bigrammes). Le stockage, c'est le vault lui-même : du markdown, du JSON, et du JSONL en ajout seul. Je l'ai choisi parce que c'est lisible sans outil, versionnable avec git, et qu'Obsidian sert déjà d'éditeur.
 
-- **`@modelcontextprotocol/sdk`** — protocole MCP
-- **`zod`** — validation des inputs des outils
-- **BM25 custom** (Okapi, k1=1.5, b=0.75, phrase boost +4, bigram +1.5) — recherche
-- **TypeScript strict + NodeNext**, build `tsc`, renderer partagé pour un rendu cohérent
-- **Vault Obsidian** comme storage — markdown, JSON, JSONL append-only
+Ce dépôt a eu jusqu'à 114 outils dans un seul fichier de près de 6000 lignes, avec beaucoup de doublons et une couche d'« apprentissage » que rien n'exploitait. La refonte l'a ramené à 49 outils, en modules TypeScript. Le raisonnement est dans [`REFONTE-AUDIT.md`](REFONTE-AUDIT.md).
 
-## 📊 Stats
+## Contribuer
 
-| Métrique | Valeur |
-|---|---|
-| Outils | **49** (depuis 114) |
-| Modules source | core (12) · render · registry · tools (9 familles) |
-| API payantes | **0** |
-| Dépendances runtime | 2 (`@mcp/sdk`, `zod`) |
+C'est un projet personnel, mais les issues et les pull requests sont les bienvenues. Voir [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## 🆚 Pourquoi pas un autre serveur MCP ?
-
-| Solution | Outils | Mémoire persistante | Code local | API payante |
-|---|---|---|---|---|
-| **Galactic Brain MCP** | **49** ciblés | ✅ Vault Obsidian git-versionné | ✅ tree/grep/meta | ❌ 0 |
-| `mcp-server-memory` officiel | ~10 | ⚠️ JSON local | ❌ | ❌ |
-| Mem0 / Letta | variable | ✅ | ❌ | ✅ payant |
-
-Le choix d'Obsidian comme storage = **portabilité totale** (markdown), versioning gratuit (git), et un client de lecture/édition déjà excellent.
-
-## 🤝 Contribuer
-
-Voir [CONTRIBUTING.md](CONTRIBUTING.md). Projet personnel, mais issues et PRs bienvenues — ajout d'un outil, fix BM25, port macOS/Linux du Task Scheduler, etc.
-
-## 📜 Licence
+## Licence
 
 MIT.
-
-## 🔗 Liens
-
-- **Auteur** : [@Abdoulrazack1](https://github.com/Abdoulrazack1)
-- **Liste de serveurs MCP** : [awesome-mcp-servers](https://github.com/wong2/awesome-mcp-servers)
